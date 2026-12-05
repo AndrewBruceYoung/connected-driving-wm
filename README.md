@@ -20,6 +20,11 @@ uv sync
 | `environment/messages.py` | What neighbors A and B send at each communication level |
 | `agent/` | **Agent code** |
 | `agent/rule_based.py` | Hand-written stop-line driver (used for the oracle check and data collection) |
+| `agent/world_model.py` | Learned world model: encoder, dynamics, reward and crash heads, decoder |
+| `agent/world_model.py` | Learned world model: encoder, dynamics, reward and crash heads, decoder |
+| `agent/mpc.py` | MPC planner that checks all 243 five-step action sequences in the world model |
+| `agent/connected_agent.py` | Runs one episode: request strategy, messages, and MPC driving |
+| `agent/request_dqn.py` | DQN request policy (when and which neighbor to ask) |
 | `models/` | **Trained models** |
 | `data/` | **Raw data** from experiments |
 | `scripts/` | Scripts for running experiments |
@@ -48,6 +53,11 @@ Run these from the repo folder, in this order:
 | `uv run python -m scripts.check_wrapper` | Runs one episode and shows which cars the buildings hide |
 | `uv run python -m scripts.oracle_check` | Compares a rule-based driver with and without the hidden information |
 | `uv run python -m scripts.collect_data` | Collects training data for the world model |
+| `uv run python -m scripts.train_world_model` | Trains one world model per communication level |
+| `uv run python -m scripts.collect_data --batch 2 --workers 6` | Collects a second batch of training data with new seeds |
+| `uv run python -m scripts.train_world_model` | Trains one world model per communication level (uses all data files) |
+| `uv run python -m scripts.collect_mpc_data` | Collects more data with the MPC planner driving (then run train_world_model again) |
+| `uv run python -m scripts.run_experiments --workers 6` | Runs all baselines and request-policy trainings (add `--part i --of n` to split across computers) |
 
 ## Results So Far
 **Oracle check** (rule-based driver, 200 seeds): giving the driver the hidden information for free cuts collisions from 36.5% to 11.5%.
