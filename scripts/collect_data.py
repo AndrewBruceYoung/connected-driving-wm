@@ -1,13 +1,24 @@
 """
 collect_data.py
-Collect driving experience for the communication-conditioned world model.
+Collect driving experience for training the world model.
 
-The four drivers run in chunks so collection can use several CPU workers. Each
-episode has a fixed seed, independent of chunk/worker assignment.
+Four drivers each play COLLECT_EPISODES_PER_DRIVER episodes, so the world model
+sees both careful and risky driving (including crashes):
+    - always_go: never yields
+    - no_comm:   rule-based driver with the blocked view
+    - oracle:    rule-based driver with the full view
+    - random:    random actions
+
+For every step we save both the blocked and the full observation, so messages
+for any communication level can be built later without collecting again.
+
+The work is split into chunks of COLLECT_CHUNK_EPISODES episodes so it can use many
+CPU threads at once. Every episode still has its own fixed seed, so the data is the
+same no matter how many workers you use.
 
 Run from the repo folder:
-    uv run python -m scripts.collect_data
-    uv run python -m scripts.collect_data --batch 2 --workers 12
+    uv run python -m scripts.collect_data                     (first batch -> data/world_model_data.npz)
+    uv run python -m scripts.collect_data --batch 2 --workers 12   (more data, new seeds)
 """
 import argparse
 import time
@@ -19,7 +30,6 @@ from agent.rule_based import FASTER, rule_based_driver
 from environment.blocked_view import make_env
 from settings import COLLECT_CHUNK_EPISODES, COLLECT_EPISODES_PER_DRIVER, COLLECT_SEED_START
 
-
 DRIVERS = ["always_go", "no_comm", "oracle", "random"]
 
 
@@ -30,90 +40,72 @@ def choose_action(driver, obs, info, rng):
         return rule_based_driver(obs)
     if driver == "oracle":
         return rule_based_driver(info["full_obs"])
-    return int(rng.integers(0, 3))
+    return int(rng.integers(0, 3))  # random
 
 
 def collect(job):
-    """job = (driver, first episode seed, number of episodes)."""
+    """job = (driver, first seed, number of episodes)"""
     driver, first_seed, num_episodes = job
     env = make_env()
-    data = {
-        "obs": [],
-        "full_obs": [],
-        "action": [],
-        "reward": [],
-        "next_obs": [],
-        "next_full_obs": [],
-        "terminated": [],
-        "crashed": [],
-        "episode": [],
-    }
+    data = {"obs": [], "full_obs": [], "action": [], "reward": [],
+            "next_obs": [], "next_full_obs": [], "terminated": [], "crashed": [], "episode": []}
 
-    try:
-        for episode in range(first_seed, first_seed + num_episodes):
-            rng = np.random.default_rng(episode)
-            obs, info = env.reset(seed=episode)
-            done = False
-            while not done:
-                action = choose_action(driver, obs, info, rng)
-                next_obs, reward, terminated, truncated, next_info = env.step(action)
+    for episode in range(first_seed, first_seed + num_episodes):
+        rng = np.random.default_rng(episode)  # the random driver's choices depend only on the episode
+        obs, info = env.reset(seed=episode)
+        done = False
+        while not done:
+            action = choose_action(driver, obs, info, rng)
+            next_obs, reward, terminated, truncated, next_info = env.step(action)
 
-                data["obs"].append(obs)
-                data["full_obs"].append(info["full_obs"])
-                data["action"].append(action)
-                data["reward"].append(reward)
-                data["next_obs"].append(next_obs)
-                data["next_full_obs"].append(next_info["full_obs"])
-                data["terminated"].append(terminated)
-                data["crashed"].append(next_info["crashed"])
-                data["episode"].append(episode)
+            data["obs"].append(obs)
+            data["full_obs"].append(info["full_obs"])
+            data["action"].append(action)
+            data["reward"].append(reward)
+            data["next_obs"].append(next_obs)
+            data["next_full_obs"].append(next_info["full_obs"])
+            data["terminated"].append(terminated)  # crashed or arrived (not timeouts)
+            data["crashed"].append(next_info["crashed"])
+            data["episode"].append(episode)
 
-                obs, info = next_obs, next_info
-                done = bool(terminated or truncated)
-    finally:
-        env.close()
+            obs, info = next_obs, next_info
+            done = terminated or truncated
 
-    return {key: np.asarray(value) for key, value in data.items()}
+    env.close()
+    return {key: np.array(value) for key, value in data.items()}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--batch", type=int, default=1, help="Batch 1, 2, ...; later batches use new seeds.")
-    parser.add_argument("--workers", type=int, default=4, help="Maximum number of worker processes.")
+    parser.add_argument("--batch", type=int, default=1, help="batch 1, 2, 3, ... each uses new seeds")
+    parser.add_argument("--workers", type=int, default=4, help="how many processes to run at once")
     args = parser.parse_args()
-    if args.batch < 1 or args.workers < 1:
-        parser.error("--batch and --workers must be positive")
 
     first_seed = COLLECT_SEED_START + (args.batch - 1) * COLLECT_EPISODES_PER_DRIVER
-    out_file = (
-        "data/world_model_data.npz"
-        if args.batch == 1
-        else f"data/world_model_data_batch{args.batch}.npz"
-    )
+    out_file = "data/world_model_data.npz" if args.batch == 1 else f"data/world_model_data_batch{args.batch}.npz"
+
+    # split each driver's episodes into chunks
     jobs = []
     for driver in DRIVERS:
-        for offset in range(0, COLLECT_EPISODES_PER_DRIVER, COLLECT_CHUNK_EPISODES):
-            count = min(COLLECT_CHUNK_EPISODES, COLLECT_EPISODES_PER_DRIVER - offset)
-            jobs.append((driver, first_seed + offset, count))
+        for chunk_start in range(0, COLLECT_EPISODES_PER_DRIVER, COLLECT_CHUNK_EPISODES):
+            n = min(COLLECT_CHUNK_EPISODES, COLLECT_EPISODES_PER_DRIVER - chunk_start)
+            jobs.append((driver, first_seed + chunk_start, n))
 
     start = time.time()
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(collect, jobs))
 
+    # Put everything into one dataset, remembering who drove each step
     merged = {}
     for key in results[0]:
-        merged[key] = np.concatenate([result[key] for result in results])
-    merged["driver"] = np.concatenate(
-        [[job[0]] * len(result["action"]) for job, result in zip(jobs, results)]
-    )
+        merged[key] = np.concatenate([r[key] for r in results])
+    merged["driver"] = np.concatenate([[job[0]] * len(r["action"]) for job, r in zip(jobs, results)])
     np.savez_compressed(out_file, **merged)
 
     print(f"Done in {(time.time() - start) / 60:.1f} minutes")
     for driver in DRIVERS:
-        mask = merged["driver"] == driver
-        crashed_episodes = len(np.unique(merged["episode"][mask & merged["crashed"]]))
-        print(
-            f"{driver:>10}: {int(mask.sum()):>6} steps, "
-            f"{crashed_episodes} of {COLLECT_EPISODES_PER_DRIVER} episodes crashed"
-        )
+        mine = merged["driver"] == driver
+        crashed_episodes = len(np.unique(merged["episode"][mine & merged["crashed"]]))
+        print(f"{driver:>10}: {mine.sum():>6} steps, "
+              f"{crashed_episodes} of {COLLECT_EPISODES_PER_DRIVER} episodes crashed")
     print(f"Total: {len(merged['action'])} steps saved to {out_file}")
