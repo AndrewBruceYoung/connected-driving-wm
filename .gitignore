@@ -221,15 +221,3 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-
-# ---------------------------------------------------------------------------
-# Project-generated large artifacts
-# ---------------------------------------------------------------------------
-# Recorded/generated transitions (multi-MB .npz bundles and CSVs)
-training_data/
-*.npz
-
-# Logs and run output. Plots (.png) under models/eval_*/ are kept on purpose.
-*.log
-*.out
-runs/
