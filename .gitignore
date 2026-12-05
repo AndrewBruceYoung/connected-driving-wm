@@ -229,10 +229,6 @@ __marimo__/
 training_data/
 *.npz
 
-# Trained model checkpoints (multi-MB binaries)
-*.pt
-models/*.pt
-
 # Logs and run output. Plots (.png) under models/eval_*/ are kept on purpose.
 *.log
 *.out
