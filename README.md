@@ -26,7 +26,7 @@ uv sync
 | `agent/request_dqn.py` | DQN request policy (when and which neighbor to ask) |
 | `models/` | **Trained models** |
 | `data/` | **Raw data** from experiments |
-| `training_data/` | Generated v2 world-model transition datasets (ignored by git) |
+| `training_data/` | Generated v2 world-model transition datasets |
 | `scripts/` | Scripts for running experiments |
 | `settings.py` | Experiment settings shared by every script |
 
@@ -61,7 +61,7 @@ Run these from the repo folder, in this order:
 
 The communication-agent collector writes `data/world_model_data*.npz`.
 The separate `generate_multimodal_training_data.py` script writes v2 transition
-data under ignored `training_data/`, including lidar/grid and reward decomposition.
+data under `training_data/`, including lidar/grid and reward decomposition.
 
 Two world-model implementations are available. The full-state MLP trainers
 (`scripts/train_world_model_kinematics.py` and
