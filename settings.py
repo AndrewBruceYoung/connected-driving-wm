@@ -57,6 +57,7 @@ TUNE_EPISODES = 60
 
 # ---------------- Request policy (DQN) ----------------
 REQUEST_LEVELS = ["semantic", "kinematic", "lidar", "grid"]  # levels where the ego can make requests
+RULE_LEVELS = ["rule_semantic", "rule_kinematic"]  # same requests, but the rule-based driver drives
 REQUEST_COSTS = [0.0, 0.1, 0.3, 1.0, 3.0]  # cost c per request (per-step driving reward is at most 1)
 DQN_SEEDS = [0, 1, 2]                       # each (level, cost) is trained 3 times
 DQN_TRAIN_EPISODES = 300

@@ -40,6 +40,11 @@ NEIGHBOR_ROAD = {"A": "west", "B": "east"}
 # building (buildings are on the south corners, y > 8), so it has a clear view of that road.
 NEIGHBOR_POSITION = {"A": (-15.0, -15.0), "B": (15.0, -15.0)}
 
+# The two buildings on the south corners, as (x_min, x_max, y_min, y_max) in meters
+# (same corners as drawn in scripts/check_wrapper.py, extended out to 100 m).
+# A neighbor's lidar beam that passes through a building can't see the car behind it.
+BUILDINGS = [(-100.0, -8.0, 8.0, 100.0), (8.0, 100.0, 8.0, 100.0)]
+
 GRID_LANES = 2                                          # the road has 2 lanes
 GRID_CELLS = int(GRID_ROAD_LENGTH / GRID_CELL_LENGTH)  # cells along the road
 GRID_FEATURES = 5                                       # presence, vx, vy, cos_h, sin_h
@@ -131,10 +136,24 @@ def grid_message(full_obs, road):
     return grid.flatten()
 
 
+def blocked_by_building(x0, y0, x1, y1):
+    """True if the straight line from (x0, y0) to (x1, y1) passes through a building.
+    Checks points every 0.5 m along the line."""
+    num_points = int(np.hypot(x1 - x0, y1 - y0) / 0.5) + 2
+    t = np.linspace(0.0, 1.0, num_points)
+    xs = x0 + t * (x1 - x0)
+    ys = y0 + t * (y1 - y0)
+    for x_min, x_max, y_min, y_max in BUILDINGS:
+        if np.any((xs > x_min) & (xs < x_max) & (ys > y_min) & (ys < y_max)):
+            return True
+    return False
+
+
 def lidar_message(full_obs, neighbor):
     """The neighbor's lidar: LIDAR_BEAMS beams spread evenly around it. Each beam reports the
     distance to the closest car in that direction and how fast that car is closing in on the
-    sensor. Like a real lidar, a beam only sees the first car, not the ones behind it."""
+    sensor. Like a real lidar, a beam only sees the first car, not the ones behind it, and
+    it can't see through the buildings."""
     sensor_x, sensor_y = NEIGHBOR_POSITION[neighbor]
     distances = np.full(LIDAR_BEAMS, LIDAR_RANGE)  # nothing seen = max range
     closing_speeds = np.zeros(LIDAR_BEAMS)
@@ -146,6 +165,8 @@ def lidar_message(full_obs, neighbor):
         distance = np.sqrt(dx**2 + dy**2)
         if distance > LIDAR_RANGE or distance < 1e-6:
             continue
+        if blocked_by_building(sensor_x, sensor_y, sensor_x + dx, sensor_y + dy):
+            continue  # a building is in the way
         angle = np.arctan2(dy, dx)  # -pi to pi
         beam = int((angle + np.pi) / (2 * np.pi) * LIDAR_BEAMS) % LIDAR_BEAMS
         if distance < distances[beam]:

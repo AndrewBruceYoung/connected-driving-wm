@@ -12,6 +12,8 @@ Experiments:
     <level> / random            ask a random neighbor every step
     <level> / planning_value    ask only if the answer improves the plan by more than c (peeks at the answer)
     <level> / dqn               trained request policy, for each cost c and training seed
+    rule_* levels               the same, but the rule-based driver drives instead of the MPC planner
+                                (no planning-value baseline there, since it needs a world model)
 
 Run from the repo folder:
     uv run python -m scripts.run_experiments --quick --workers 4     (fast test, a few minutes)
@@ -37,17 +39,29 @@ from agent.connected_agent import load_planner, run_episode
 from agent.request_dqn import train_request_dqn
 from environment.blocked_view import make_env
 from settings import (DQN_SEEDS, DQN_TRAIN_EPISODES, EVAL_SEED_START, NUM_EVAL_EPISODES,
-                      REQUEST_COSTS, REQUEST_LEVELS)
+                      REQUEST_COSTS, REQUEST_LEVELS, RULE_LEVELS)
 
 
 def make_jobs(levels=None):
-    """levels=None means every level, plus the no-communication baseline."""
+    """levels=None means every level, plus the no-communication baselines.
+    (MPC levels come first, then the rule-driver levels, so adding the rule-driver
+    experiments did not change which part the earlier experiments belong to.)"""
     jobs = [("none", "none", 0.0, 0)] if levels is None else []
-    for level in (REQUEST_LEVELS if levels is None else levels):
+    for level in (REQUEST_LEVELS if levels is None else [lv for lv in levels if lv in REQUEST_LEVELS]):
         jobs.append((level, "full", 0.0, 0))
         jobs.append((level, "random", 0.0, 0))
         for cost in REQUEST_COSTS:
             jobs.append((level, "planning_value", cost, 0))
+            for seed in DQN_SEEDS:
+                jobs.append((level, "dqn", cost, seed))
+
+    rule_levels = RULE_LEVELS if levels is None else [lv for lv in levels if lv in RULE_LEVELS]
+    if levels is None or rule_levels:
+        jobs.append(("rule_none", "none", 0.0, 0))
+    for level in rule_levels:
+        jobs.append((level, "full", 0.0, 0))
+        jobs.append((level, "random", 0.0, 0))
+        for cost in REQUEST_COSTS:
             for seed in DQN_SEEDS:
                 jobs.append((level, "dqn", cost, seed))
     return jobs
@@ -103,7 +117,7 @@ if __name__ == "__main__":
     parser.add_argument("--part", type=int, default=1)
     parser.add_argument("--of", type=int, default=1)
     parser.add_argument("--quick", action="store_true", help="tiny version to test that everything runs")
-    parser.add_argument("--levels", nargs="+", default=None, choices=REQUEST_LEVELS,
+    parser.add_argument("--levels", nargs="+", default=None, choices=REQUEST_LEVELS + RULE_LEVELS,
                         help="only run these communication levels")
     args = parser.parse_args()
 
