@@ -50,9 +50,13 @@ def draw_step(ax, hidden_obs, full_obs, title):
     # roads (each road is 8 m wide, centered on 0)
     ax.add_patch(Rectangle((-60, -4), 120, 8, color="lightgray"))
     ax.add_patch(Rectangle((-4, -60), 8, 120, color="lightgray"))
-    # the building on the southwest corner
-    ax.add_patch(Rectangle((-60, 8), 52, 52, color="tan"))
-    ax.text(-34, 34, "building", ha="center", va="center")
+    # the buildings on the bottom corners
+    if "west" in env.blocked_roads:
+        ax.add_patch(Rectangle((-60, 8), 52, 52, color="tan"))
+        ax.text(-34, 34, "building", ha="center", va="center")
+    if "east" in env.blocked_roads:
+        ax.add_patch(Rectangle((8, 8), 52, 52, color="tan"))
+        ax.text(34, 34, "building", ha="center", va="center")
 
     for i in range(len(full_obs)):
         if full_obs[i][0] == 0:
@@ -78,6 +82,6 @@ fig, axes = plt.subplots(1, num_pics, figsize=(3.5 * num_pics, 4))
 for ax, i in zip(axes, picks):
     hidden_obs, full_obs = snapshots[i]
     draw_step(ax, hidden_obs, full_obs, f"step {i}")
-fig.suptitle("green = ego, blue = visible, red X = hidden behind the building")
+fig.suptitle("green = ego, blue = visible, red X = hidden behind a building")
 plt.tight_layout()
 plt.show()

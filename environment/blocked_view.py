@@ -1,29 +1,49 @@
 """
 blocked_view.py
-A wrapper around HighwayEnv's intersection-v0 that adds a "building" on the
-southwest corner. While the ego car is still approaching the intersection,
-cars on the west road are hidden from its observation.
+A wrapper around HighwayEnv's intersection-v2 that adds buildings on the
+bottom corners of the intersection. While the ego car is still approaching,
+cars on the roads behind those buildings are hidden from its observation.
 
 Road layout (meters, y grows downward on screen):
     - the intersection box goes from -11 to 11 in both x and y
     - the ego car starts on the south road (y around 40) and drives up (y decreasing)
     - the west road is everything with x < -11 and |y| <= 4
+    - the east road is everything with x > 11 and |y| <= 4
+
+Environment choices (see the README / report for why):
+    - intersection-v2 instead of v0: v2 fixes a bug in how the other cars detect
+      each other, which made them crash into each other more than they should
+    - episodes are 20 s instead of 13 s, so a driver that waits can still get through
+    - the crash penalty is -20 instead of -5 (see COLLISION_PENALTY below)
 """
 import gymnasium as gym
-import highway_env  # registers intersection-v0
+import highway_env  # registers the intersection environments
 import numpy as np
+
+DURATION = 20  # seconds, with 1 decision per second -> at most 20 steps
+
+# The most an episode can earn is 20 (20 steps x max reward of 1 per step).
+# Setting the crash penalty to -20 means no episode that ends in a crash can score
+# higher than an episode where the ego never moves (which scores 0).
+# This is the "prefer idle over a crash" sanity check from Knox et al. (2023),
+# "Reward (Mis)design for Autonomous Driving". The HighwayEnv default (-5) fails it.
+COLLISION_PENALTY = -20
+DEFAULT_COLLISION_PENALTY = -5  # HighwayEnv's original value, reported for comparison
 
 
 class BlockedViewWrapper(gym.Wrapper):
-    def __init__(self, env, hide_distance=11.0, ego_clear_y=11.0):
+    def __init__(self, env, hide_distance=11.0, ego_clear_y=11.0, blocked_roads=("west", "east")):
         """
-        hide_distance: cars on the west road farther than this from the center are hidden
+        hide_distance: cars on a blocked road farther than this from the center are hidden
         ego_clear_y: once the ego's y is below this (it reached the intersection),
-                     the building no longer blocks anything
+                     the buildings no longer block anything
+        blocked_roads: which roads have a building in front of them: ("west",), ("east",),
+                       or ("west", "east") for buildings on both bottom corners
         """
         super().__init__(env)
         self.hide_distance = hide_distance
         self.ego_clear_y = ego_clear_y
+        self.blocked_roads = blocked_roads
 
         # The observation is scaled to [-1, 1]. These undo that so we can work in meters.
         obs_config = self.env.unwrapped.config["observation"]
@@ -38,10 +58,13 @@ class BlockedViewWrapper(gym.Wrapper):
     def step(self, action):
         obs, reward, terminated, truncated, info = self.env.step(action)
         obs, info = self.hide_vehicles(obs, info)
+        # Also report what the reward would have been with HighwayEnv's default crash penalty
+        info["reward_default_penalty"] = reward_with_penalty(info["rewards"], DEFAULT_COLLISION_PENALTY,
+                                                             self.env.unwrapped.config)
         return obs, reward, terminated, truncated, info
 
     def is_hidden(self, row, ego_row):
-        """Decide whether one vehicle (one row of the observation) is behind the building."""
+        """Decide whether one vehicle (one row of the observation) is behind a building."""
         x_col = self.features.index("x")
         y_col = self.features.index("y")
 
@@ -51,7 +74,14 @@ class BlockedViewWrapper(gym.Wrapper):
 
         ego_still_approaching = ego_y > self.ego_clear_y
         on_west_road = x < -self.hide_distance and abs(y) <= 4
-        return ego_still_approaching and on_west_road
+        on_east_road = x > self.hide_distance and abs(y) <= 4
+
+        behind_building = False
+        if "west" in self.blocked_roads and on_west_road:
+            behind_building = True
+        if "east" in self.blocked_roads and on_east_road:
+            behind_building = True
+        return ego_still_approaching and behind_building
 
     def hide_vehicles(self, obs, info):
         full_obs = obs.copy()  # keep the true observation for the oracle
@@ -72,7 +102,28 @@ class BlockedViewWrapper(gym.Wrapper):
         return hidden_obs, info
 
 
-def make_env(render_mode=None, hide_distance=11.0, ego_clear_y=11.0):
-    """Create intersection-v0 with the blocked view already applied."""
-    env = gym.make("intersection-v0", render_mode=render_mode)
-    return BlockedViewWrapper(env, hide_distance=hide_distance, ego_clear_y=ego_clear_y)
+def reward_with_penalty(reward_parts, collision_penalty, config):
+    """Recompute one step's reward with a different crash penalty.
+    Follows the same formula as HighwayEnv's intersection reward:
+        weighted sum of the parts, replaced by the arrival reward on the step you arrive,
+        then multiplied by 0 if you are off the road.
+    """
+    reward = (collision_penalty * reward_parts["collision_reward"]
+              + config["high_speed_reward"] * reward_parts["high_speed_reward"]
+              + config["arrived_reward"] * reward_parts["arrived_reward"])
+    if reward_parts["arrived_reward"]:
+        reward = config["arrived_reward"]
+    reward *= reward_parts["on_road_reward"]
+    return reward
+
+
+def make_env(render_mode=None, hide_distance=11.0, ego_clear_y=11.0,
+             blocked_roads=("west", "east"), collision_penalty=COLLISION_PENALTY):
+    """Create intersection-v2 with our settings and the blocked view already applied."""
+    config = {
+        "duration": DURATION,
+        "collision_reward": collision_penalty,
+    }
+    env = gym.make("intersection-v2", render_mode=render_mode, config=config)
+    return BlockedViewWrapper(env, hide_distance=hide_distance, ego_clear_y=ego_clear_y,
+                              blocked_roads=blocked_roads)
