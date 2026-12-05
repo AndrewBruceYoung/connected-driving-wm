@@ -9,9 +9,13 @@ Every message is built from the full observation (info["full_obs"]), which has
 the true state of every nearby car. So a new communication level only needs a
 new function here, not new data.
 
-The message the world model receives always has two slots, one per neighbor:
-    [got_A, message_A..., got_B, message_B...]
-If a neighbor wasn't asked this step, its slot is all zeros ("unknown").
+How each level reaches the world model (see model_inputs at the bottom):
+    - semantic:  the labels go in as a message with two slots, one per neighbor:
+                 [got_A, labels_A..., got_B, labels_B...]  (all zeros if not asked = "unknown")
+    - kinematic: the neighbor's car states are put back into the ego's own observation
+                 (cooperative perception), and the message is just [got_A, got_B], so the
+                 model knows an empty road is really empty and not just hidden
+    - none:      the observation as is, message [0, 0]
 """
 import numpy as np
 
@@ -42,9 +46,9 @@ MESSAGE_BITS = {
 }
 
 
-def cars_on_road(full_obs, road):
-    """Rows of full_obs for the cars on the west or east road, closest to the intersection first."""
-    rows = []
+def car_indices_on_road(full_obs, road):
+    """Row numbers in full_obs of the cars on the west or east road, closest to the intersection first."""
+    indices = []
     for i in range(1, len(full_obs)):  # row 0 is the ego
         row = full_obs[i]
         if row[0] == 0:
@@ -54,11 +58,16 @@ def cars_on_road(full_obs, road):
         if abs(y) > 4:
             continue  # not on the horizontal road
         if road == "west" and x < -BOX:
-            rows.append(row)
+            indices.append(i)
         if road == "east" and x > BOX:
-            rows.append(row)
-    rows.sort(key=lambda r: abs(r[1]))  # closest to the center first
-    return rows
+            indices.append(i)
+    indices.sort(key=lambda i: abs(full_obs[i][1]))  # closest to the center first
+    return indices
+
+
+def cars_on_road(full_obs, road):
+    """Rows of full_obs for the cars on the west or east road, closest to the intersection first."""
+    return [full_obs[i] for i in car_indices_on_road(full_obs, road)]
 
 
 def kinematic_message(full_obs, road):
@@ -120,3 +129,35 @@ def message_for_request(level, full_obs, request):
 
 def message_vector_size(level):
     return 2 * (1 + MESSAGE_SIZE[level])
+
+
+# ---------------------------------------------------------------
+# What the world model actually receives
+# ---------------------------------------------------------------
+def fuse_into_observation(obs, full_obs, ask_a, ask_b):
+    """Cooperative perception: copy the cars a neighbor reported back into the ego's observation.
+    Hidden cars are zeroed in place, so their row in obs lines up with their row in full_obs."""
+    fused = obs.copy()
+    for neighbor, asked in (("A", ask_a), ("B", ask_b)):
+        if not asked:
+            continue
+        for i in car_indices_on_road(full_obs, NEIGHBOR_ROAD[neighbor])[:MAX_CARS_PER_MESSAGE]:
+            fused[i] = full_obs[i]
+    return fused
+
+
+def model_message_size(level):
+    """Length of the message vector the world model takes for this level."""
+    if level == "semantic":
+        return 2 * (1 + MESSAGE_SIZE["semantic"])
+    return 2  # none and kinematic: just [got_A, got_B]
+
+
+def model_inputs(level, obs, full_obs, ask_a, ask_b):
+    """Returns (observation, message vector) to feed the world model."""
+    if level == "semantic":
+        return obs, make_message("semantic", full_obs, ask_a, ask_b)
+    if level == "kinematic":
+        flags = np.array([float(ask_a), float(ask_b)])
+        return fuse_into_observation(obs, full_obs, ask_a, ask_b), flags
+    return obs, np.zeros(2)  # none

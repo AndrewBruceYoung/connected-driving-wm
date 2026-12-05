@@ -20,6 +20,10 @@ uv sync
 | `environment/messages.py` | What neighbors A and B send at each communication level |
 | `agent/` | **Agent code** |
 | `agent/rule_based.py` | Hand-written stop-line driver (used for the oracle check and data collection) |
+| `agent/world_model.py` | Learned world model: encoder, dynamics, reward and crash heads, decoder |
+| `agent/mpc.py` | MPC planner that checks all 243 five-step action sequences in the world model |
+| `agent/connected_agent.py` | Runs one episode: request strategy, messages, and MPC driving |
+| `agent/request_dqn.py` | DQN request policy (when and which neighbor to ask) |
 | `models/` | **Trained models** |
 | `data/` | **Raw data** from experiments |
 | `training_data/` | Generated v2 world-model transition datasets (ignored by git) |
@@ -48,14 +52,23 @@ Run these from the repo folder, in this order:
 | `uv run python scripts/explore_env.py` | Prints HighwayEnv environment settings, observation, and reward |
 | `uv run python -m scripts.check_wrapper` | Runs one episode and shows which cars the buildings hide |
 | `uv run python -m scripts.oracle_check` | Compares a rule-based driver with and without the hidden information |
-| `uv run python -m scripts.collect_data --steps 10000` | Collects 10,000 v2 transitions, balanced across all four drivers |
-| `uv run python -m scripts.collect_data --episodes-per-driver 500` | Collects 500 complete episodes per driver |
+| `uv run python -m scripts.collect_data` | Collects the first communication-agent dataset batch |
+| `uv run python -m scripts.train_world_model` | Trains one latent world model per communication level |
+| `uv run python -m scripts.collect_data --batch 2 --workers 6` | Collects another batch with new seeds |
+| `uv run python -m scripts.train_world_model` | Retrains using all collected data files |
+| `uv run python -m scripts.collect_mpc_data` | Collects additional transitions with the MPC driver |
+| `uv run python -m scripts.run_experiments --workers 6` | Runs baselines and request-policy experiments |
 
-The collector saves masked/full kinematics, lidar, occupancy grids, reward
-decomposition (`collision`, `high_speed`, `arrived`, `on_road`), terminal flags,
-and unique episode/driver IDs to `training_data/`. These generated datasets and
-model checkpoints are intentionally ignored by git; regenerate them after
-changing the environment version or reward settings.
+The communication-agent collector writes `data/world_model_data*.npz`.
+The separate `generate_multimodal_training_data.py` script writes v2 transition
+data under ignored `training_data/`, including lidar/grid and reward decomposition.
+
+Two world-model implementations are available. The full-state MLP trainers
+(`scripts/train_world_model_kinematics.py` and
+`scripts/train_world_model_kin_lidar_grid.py`) serve the earlier prediction
+experiments. The communication-conditioned latent model
+(`agent/world_model.py`) is trained by `scripts/train_world_model.py` and is
+used by the MPC/request-agent pipeline.
 
 ## Results So Far
 **Oracle check** (rule-based driver, 200 seeds): giving the driver the hidden information for free cuts collisions from 36.5% to 11.5%.
