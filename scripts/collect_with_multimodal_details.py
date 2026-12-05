@@ -1,13 +1,13 @@
 """
-collect_data_enhanced.py
-Enhanced v2 collector with safer cleanup and argument validation.
+collect_with_multimodal_details.py
+Collect v2 transitions with lidar/grid and decomposed reward fields.
 
 The four drivers run in chunks so collection can use several CPU workers. Each
 episode has a fixed seed, independent of chunk/worker assignment.
 
 Run from the repo folder:
-    uv run python -m scripts.collect_data_enhanced --steps 10000
-    uv run python -m scripts.collect_data_enhanced --episodes-per-driver 500
+    uv run python -m scripts.collect_with_multimodal_details --steps 10000
+    uv run python -m scripts.collect_with_multimodal_details --episodes-per-driver 500
 """
 import argparse
 import time
@@ -78,7 +78,7 @@ def collect(job):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Collect v2 transitions with safer cleanup and argument validation."
+        description="Collect v2 transitions with lidar/grid and reward decomposition."
     )
     parser.add_argument("--batch", type=int, default=1, help="Batch 1, 2, ...; later batches use new seeds.")
     parser.add_argument("--workers", type=int, default=4, help="Maximum number of worker processes.")
