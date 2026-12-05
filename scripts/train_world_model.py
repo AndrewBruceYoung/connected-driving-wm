@@ -17,8 +17,11 @@ Uses every data/world_model_data*.npz file: the first batch, any extra batches
 (collect_data --batch 2, 3, ...), and the planner-driven data (collect_mpc_data).
 
 Run from the repo folder:
-    uv run python -m scripts.train_world_model
+    uv run python -m scripts.train_world_model                       (every level in WM_LEVELS)
+    uv run python -m scripts.train_world_model --levels lidar grid   (only these levels; the
+                                                                      other models are left alone)
 """
+import argparse
 import glob
 import time
 
@@ -181,8 +184,12 @@ def train(level):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--levels", nargs="+", default=WM_LEVELS, choices=WM_LEVELS)
+    args = parser.parse_args()
+
     start = time.time()
-    results = [train(level) for level in WM_LEVELS]
+    results = [train(level) for level in args.levels]
     print(f"\nDone in {(time.time() - start) / 60:.1f} minutes")
     print("Crash AUC = how well the model ranks 'crash in the next 5 steps' above 'no crash' "
           "(0.5 = guessing, 1.0 = perfect)")

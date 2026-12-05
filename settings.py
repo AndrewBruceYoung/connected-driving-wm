@@ -10,13 +10,22 @@ environment/blocked_view.py, next to the environment code.)
 # ---------------- Communication ----------------
 # Levels we evaluate. "none" and "full" are the no-communication and
 # full-communication baselines. More levels (occupancy grid, lidar) can be added later.
-COMM_LEVELS = ["none", "semantic", "kinematic", "full"]
+COMM_LEVELS = ["none", "semantic", "kinematic", "lidar", "grid", "full"]
 
 # A kinematic message describes at most this many cars on the neighbor's road
 MAX_CARS_PER_MESSAGE = 4
 
 # Semantic message: "a car will reach the intersection within this many seconds"
 SEMANTIC_GAP_TIME = 4.0
+
+# Occupancy-grid message: the neighbor's road split into cells of this length (meters),
+# covering this far out from the edge of the intersection
+GRID_CELL_LENGTH = 5.0
+GRID_ROAD_LENGTH = 90.0
+
+# Lidar message: number of beams around the neighbor's sensor, and how far it sees (meters)
+LIDAR_BEAMS = 64
+LIDAR_RANGE = 80.0
 
 # ---------------- Seeds ----------------
 # World-model training data uses different seeds than evaluation,
@@ -30,7 +39,7 @@ NUM_EVAL_EPISODES = 200
 
 # ---------------- World model ----------------
 # One model per level; "full" reuses the kinematic model
-WM_LEVELS = ["none", "semantic", "kinematic"]
+WM_LEVELS = ["none", "semantic", "kinematic", "lidar", "grid"]
 WM_LATENT_SIZE = 32
 WM_HIDDEN_SIZE = 128
 WM_LEARNING_RATE = 1e-3
@@ -47,7 +56,7 @@ TUNE_SEED_START = 1_000  # planner tuning seeds (separate from evaluation seeds 
 TUNE_EPISODES = 60
 
 # ---------------- Request policy (DQN) ----------------
-REQUEST_LEVELS = ["semantic", "kinematic"]  # levels where the ego can make requests
+REQUEST_LEVELS = ["semantic", "kinematic", "lidar", "grid"]  # levels where the ego can make requests
 REQUEST_COSTS = [0.0, 0.1, 0.3, 1.0, 3.0]  # cost c per request (per-step driving reward is at most 1)
 DQN_SEEDS = [0, 1, 2]                       # each (level, cost) is trained 3 times
 DQN_TRAIN_EPISODES = 300
