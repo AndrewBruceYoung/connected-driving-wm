@@ -1,22 +1,3 @@
-"""
-Train a world model that uses kinematics + lidar + occupancy grid.
-
-This script predicts the next (full) kinematics, lidar, occupancy grid, and a
-decomposed reward from the current observation plus driving action.
-
-Because occlusion masking is currently defined only for kinematics, lidar and
-occupancy grid are treated as full sensor readings by default. The --kin-mode
-flag controls only the kinematics component's visibility.
-
-Reward is modelled with a separate trunk and four heads (scalar Huber, collision
-BCE, arrival BCE, high-speed regression) so collisions can be scored separately.
-
-Run from the repo root (the multimodal model often benefits from `--hidden-dim 512
---hidden-layers 3`):
-    uv run python scripts/train_world_model_kin_lidar_grid.py \\
-        --data training_data/wm_transitions_kin_lidar_grid_decomp_10000.npz
-"""
-
 from __future__ import annotations
 
 import argparse

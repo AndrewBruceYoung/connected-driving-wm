@@ -1,22 +1,3 @@
-"""
-Train a kinematics-only world model on recorded transitions.
-
-The model predicts next full kinematics and a decomposed reward from the current
-(possibly partially observed) kinematics plus the driving action. It supports
-training with masked, full, or mixed visibility so one set of weights can handle
-"message or unknown" at test time.
-
-Reward is modelled with a separate trunk and four heads:
-  * scalar reward (Huber loss, robust to rare -5 collision spikes)
-  * collision (binary, class-weighted)
-  * arrival (binary)
-  * high speed (continuous, [0, 1])
-
-Run from the repo root:
-    uv run python scripts/train_world_model_kinematics.py \\
-        --data training_data/wm_transitions_kin_lidar_grid_decomp_10000.npz
-"""
-
 from __future__ import annotations
 
 import argparse
