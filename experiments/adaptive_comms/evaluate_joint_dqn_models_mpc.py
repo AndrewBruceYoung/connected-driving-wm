@@ -47,12 +47,16 @@ class FirstStepModelMPC:
         model,
         horizon=3,
         cost_per_32_bits=0.1,
+        risk_aversion=MPC_RISK_AVERSION,
     ):
         if not 1 <= horizon <= 5:
             raise ValueError("MPC horizon must be from 1 to 5.")
         self.model = model.eval()
         self.horizon = int(horizon)
         self.cost_per_32_bits = float(cost_per_32_bits)
+        if risk_aversion <= 0:
+            raise ValueError("risk_aversion must be positive.")
+        self.risk_aversion = float(risk_aversion)
         self.actions = list(itertools.product(range(3), repeat=self.horizon))
         self.requests = [0] + [
             1 + 2 * level_index + neighbor_index
@@ -107,7 +111,7 @@ class FirstStepModelMPC:
                     crash_probability = torch.sigmoid(
                         crash_logit
                         - np.log(WM_CRASH_WEIGHT)
-                        + np.log(MPC_RISK_AVERSION)
+                        + np.log(self.risk_aversion)
                     ).item()
                     score += survival * (
                         float(reward.item())
@@ -208,6 +212,7 @@ def main():
     parser.add_argument("--seed-start", type=int, default=EVAL_SEED_START)
     parser.add_argument("--horizon", type=int, default=3)
     parser.add_argument("--cost-per-32-bits", type=float, default=0.1)
+    parser.add_argument("--risk-aversion", type=float, default=MPC_RISK_AVERSION)
     parser.add_argument("--device", default="cpu")
     parser.add_argument(
         "--first-step-model",
@@ -240,11 +245,13 @@ def main():
         load_model(first_path, device),
         horizon=args.horizon,
         cost_per_32_bits=args.cost_per_32_bits,
+        risk_aversion=args.risk_aversion,
     )
     throughout = FirstStepModelMPC(
         load_model(throughout_path, device),
         horizon=args.horizon,
         cost_per_32_bits=args.cost_per_32_bits,
+        risk_aversion=args.risk_aversion,
     )
     env = make_env()
     rows = []
