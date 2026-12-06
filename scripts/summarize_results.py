@@ -30,7 +30,7 @@ pd.set_option("display.max_columns", None)
 pd.set_option("display.max_rows", 200)
 
 METRICS = ["return", "return_default", "return_minus_cost", "crashed", "arrived",
-           "timeout", "steps", "requests", "bits"]
+           "timeout", "steps", "travel_time", "requests", "bits"]
 
 # One color per communication level (default categorical palette, fixed order), plus a
 # marker shape per level so identity never depends on color alone.
@@ -55,6 +55,9 @@ def load(results_dir):
 
 
 def summarize(episodes):
+    # travel time = seconds to cross (1 step = 1 s), only counted for episodes that arrived
+    episodes = episodes.copy()
+    episodes["travel_time"] = episodes["steps"].where(episodes["arrived"].astype(bool))
     # average over evaluation episodes within each experiment
     per_run = episodes.groupby(["level", "strategy", "cost", "train_seed"])[METRICS].mean().reset_index()
     # then mean and std across training seeds
@@ -213,7 +216,7 @@ if __name__ == "__main__":
 
     print(f"{num_files} experiment files, {len(episodes)} evaluation episodes\n")
     show = ["level", "strategy", "cost", "num_seeds", "return", "return_std", "return_default",
-            "collision_rate", "success_rate", "timeout_rate", "steps", "requests", "bits"]
+            "collision_rate", "success_rate", "timeout_rate", "travel_time", "requests", "bits"]
     print(summary[show].round(3).to_string(index=False))
 
     is_rule = summary.level.str.startswith("rule_")
