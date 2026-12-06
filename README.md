@@ -26,6 +26,7 @@ uv sync
 | `agent/rule_based.py` | Hand-written stop-line driver (oracle check, data collection, and the rule-based driver experiments) |
 | `models/` | **Trained models** (world models and request policies) |
 | `data/` | **Raw data** (world-model training data and per-episode experiment results) |
+| `training_data/` | Generated full-sensor v2 transitions for MLP comparisons |
 | `figures/` | Figures made by `scripts/summarize_results.py` |
 | `scripts/` | Scripts for running experiments |
 | `settings.py` | Experiment settings shared by every script |
@@ -46,6 +47,12 @@ uv sync
 | Grid | Occupancy grid of the neighbor's road: 5 m cells × 2 lanes, each with presence, speed, and heading | 5,760 |
 | Full | Kinematic from both neighbors every step | 1,792 per step |
 
+The communication agent's lidar/grid messages are computed from each neighbor's
+viewpoint with building occlusion. Separately, `generate_multimodal_training_data.py`
+creates a **full-sensor comparison dataset** for the earlier kinematics/lidar/grid
+MLP model; its sensor data represents the ego's unobstructed readings, not a
+neighbor request.
+
 ## Drivers
 - **MPC planner (main agent):** plans with the learned world model of its communication level. Kinematic messages are put back into the ego's own observation (cooperative perception); semantic, lidar, and grid messages are given to the world model as an extra input.
 - **Rule-based driver (comparison):** the stop-line driver from the oracle check, given the same requests and messages (`rule_semantic`, `rule_kinematic`). It shows what the request policy learns when the driver can directly use the information.
@@ -65,6 +72,13 @@ Run these from the repo folder, in this order:
 | `uv run python -m scripts.train_world_model` | Retrains the world models on all the data |
 | `uv run python -m scripts.run_experiments --workers 6` | Runs every baseline and request-policy experiment (add `--part i --of n` to split across computers, or `--levels ...` to run only some levels) |
 | `uv run python -m scripts.summarize_results` | Makes `data/summary.csv` and the figures in `figures/` |
+
+There are two world-model implementations in this repository. The latent,
+communication-conditioned model in `agent/world_model.py` is used by MPC and
+the request-policy experiments. The earlier full-state MLP models, trained by
+`scripts/train_world_model_kinematics.py` and
+`scripts/train_world_model_kin_lidar_grid.py`, are retained as a separate
+prediction/full-sensor comparison. Their shared helpers are in `scripts/wm_core.py`.
 
 ## Results
 **Oracle check** (rule-based driver, 200 seeds): giving the driver the hidden information for free cuts collisions from 36.5% to 11.5%.
