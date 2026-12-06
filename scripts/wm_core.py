@@ -41,8 +41,8 @@ Y_IDX = FEATURES.index("y")
 PRESENCE_IDX = FEATURES.index("presence")
 NUM_ACTIONS = 3
 
-# Default intersection-v0 reward weights (see IntersectionEnv.default_config).
-COLLISION_REWARD = -5.0
+# Keep the full-state MLP reward reconstruction aligned with the v2 environment.
+from environment.blocked_view import COLLISION_PENALTY as COLLISION_REWARD
 HIGH_SPEED_REWARD = 1.0
 ARRIVED_REWARD = 1.0
 

@@ -16,17 +16,18 @@ uv sync
 | Path | Contents |
 | --- | --- |
 | `environment/` | **Environment code** |
-| `environment/blocked_view.py` | Blocked-view wrapper around `intersection-v2` and our environment settings |
+| `environment/blocked_view.py` | Blocked-view wrapper around `intersection-v2` and our environment settings (episode length, crash penalty) |
 | `environment/messages.py` | What neighbors A and B send at each communication level |
 | `agent/` | **Agent code** |
-| `agent/rule_based.py` | Hand-written stop-line driver (used for the oracle check and data collection) |
 | `agent/world_model.py` | Learned world model: encoder, dynamics, reward and crash heads, decoder |
 | `agent/mpc.py` | MPC planner that checks all 243 five-step action sequences in the world model |
-| `agent/connected_agent.py` | Runs one episode: request strategy, messages, and MPC driving |
 | `agent/request_dqn.py` | DQN request policy (when and which neighbor to ask) |
-| `models/` | **Trained models** |
-| `data/` | **Raw data** from experiments |
-| `training_data/` | Generated v2 world-model transition datasets |
+| `agent/connected_agent.py` | Runs one episode: request strategy, messages, and driving (MPC planner or rule-based driver) |
+| `agent/rule_based.py` | Hand-written stop-line driver (oracle check, data collection, and the rule-based driver experiments) |
+| `models/` | **Trained models** (world models and request policies) |
+| `data/` | **Raw data** (world-model training data and per-episode experiment results) |
+| `training_data/` | Generated full-sensor v2 transitions for MLP comparisons |
+| `figures/` | Figures made by `scripts/summarize_results.py` |
 | `scripts/` | Scripts for running experiments |
 | `settings.py` | Experiment settings shared by every script |
 
@@ -35,42 +36,51 @@ uv sync
 - **Blocked view:** buildings sit on the southwest and southeast corners. While the ego is still approaching the intersection, cars on the west and east roads (more than 11 m from the center) are hidden from its observation. Once it enters the intersection it can see everything.
 - **Episode length:** 20 s instead of the default 13 s, so a driver that waits at the intersection can still get through.
 - **Reward:** HighwayEnv's intersection reward (speed reward of up to 1 per step, +1 for arriving) with a crash penalty of **−20 instead of −5**. With −5, a crash scores about the same as never moving. We set the penalty equal to the maximum possible episode return (20 steps × 1), so no episode that ends in a crash can score higher than staying still. This follows the "prefer idle over a crash" sanity check from Knox et al. (2023). Returns under the default −5 are also reported.
-- **Neighbors:** neighbor A can see the west road and neighbor B can see the east road. At each step the ego can ask one of them or no one.
+- **Neighbors:** neighbor A sits on the north side of the west road at (−15, −15) and neighbor B on the north side of the east road at (15, −15), across from the buildings, so each has a clear view of the road it watches. While the ego is approaching, it can ask one of them or no one at each step, and each request costs c.
 
 | Communication level | What a neighbor sends | Bits per answer |
 | --- | --- | --- |
 | None | Nothing | 0 |
 | Semantic | Is there a car on my road? Will one reach the intersection within 4 s? | 2 |
 | Kinematic | Position, velocity, and heading of up to 4 cars on my road | 896 |
-| Full | Kinematic from both neighbors every step | 1792 per step |
+| Lidar | 64 beams around the neighbor: distance to the first car each beam hits and how fast it is closing in (beams stop at the first car and can't pass through buildings) | 4,096 |
+| Grid | Occupancy grid of the neighbor's road: 5 m cells × 2 lanes, each with presence, speed, and heading | 5,760 |
+| Full | Kinematic from both neighbors every step | 1,792 per step |
+
+The communication agent's lidar/grid messages are computed from each neighbor's
+viewpoint with building occlusion. Separately, `generate_multimodal_training_data.py`
+creates a **full-sensor comparison dataset** for the earlier kinematics/lidar/grid
+MLP model; its sensor data represents the ego's unobstructed readings, not a
+neighbor request.
+
+## Drivers
+- **MPC planner (main agent):** plans with the learned world model of its communication level. Kinematic messages are put back into the ego's own observation (cooperative perception); semantic, lidar, and grid messages are given to the world model as an extra input.
+- **Rule-based driver (comparison):** the stop-line driver from the oracle check, given the same requests and messages (`rule_semantic`, `rule_kinematic`). It shows what the request policy learns when the driver can directly use the information.
 
 ## Running Experiments
 Run these from the repo folder, in this order:
 
 | Command | What it does |
 | --- | --- |
-| `uv run python scripts/explore_env.py` | Prints HighwayEnv environment settings, observation, and reward |
+| `uv run python scripts/explore_env.py` | Prints the default `intersection-v0` settings, observation, and reward |
 | `uv run python -m scripts.check_wrapper` | Runs one episode and shows which cars the buildings hide |
 | `uv run python -m scripts.oracle_check` | Compares a rule-based driver with and without the hidden information |
-| `uv run python -m scripts.collect_data` | Collects the first communication-agent dataset batch |
-| `uv run python -m scripts.train_world_model` | Trains one latent world model per communication level |
-| `uv run python -m scripts.collect_data --batch 2 --workers 6` | Collects another batch with new seeds |
-| `uv run python -m scripts.train_world_model` | Retrains using all collected data files |
-| `uv run python -m scripts.collect_mpc_data` | Collects additional transitions with the MPC driver |
-| `uv run python -m scripts.run_experiments --workers 6` | Runs baselines and request-policy experiments |
+| `uv run python -m scripts.collect_data --batch 1 --workers 6` | Collects world-model training data (batch 1) |
+| `uv run python -m scripts.collect_data --batch 2 --workers 6` | Collects a second batch with new seeds |
+| `uv run python -m scripts.train_world_model` | Trains one world model per communication level (uses all data files) |
+| `uv run python -m scripts.collect_mpc_data` | Collects more data with the MPC planner driving |
+| `uv run python -m scripts.train_world_model` | Retrains the world models on all the data |
+| `uv run python -m scripts.run_experiments --workers 6` | Runs every baseline and request-policy experiment (add `--part i --of n` to split across computers, or `--levels ...` to run only some levels) |
+| `uv run python -m scripts.summarize_results` | Makes `data/summary.csv` and the figures in `figures/` |
 
-The communication-agent collector writes `data/world_model_data*.npz`.
-The separate `generate_multimodal_training_data.py` script writes v2 transition
-data under `training_data/`, including lidar/grid and reward decomposition.
+There are two world-model implementations in this repository. The latent,
+communication-conditioned model in `agent/world_model.py` is used by MPC and
+the request-policy experiments. The earlier full-state MLP models, trained by
+`scripts/train_world_model_kinematics.py` and
+`scripts/train_world_model_kin_lidar_grid.py`, are retained as a separate
+prediction/full-sensor comparison. Their shared helpers are in `scripts/wm_core.py`.
 
-Two world-model implementations are available. The full-state MLP trainers
-(`scripts/train_world_model_kinematics.py` and
-`scripts/train_world_model_kin_lidar_grid.py`) serve the earlier prediction
-experiments. The communication-conditioned latent model
-(`agent/world_model.py`) is trained by `scripts/train_world_model.py` and is
-used by the MPC/request-agent pipeline.
-
-## Results So Far
+## Results
 **Oracle check** (rule-based driver, 200 seeds): giving the driver the hidden information for free cuts collisions from 36.5% to 11.5%.
 
 | Driver | Collision rate | Success rate | Return (−20) | Return (−5, default) |
@@ -78,6 +88,34 @@ used by the MPC/request-agent pipeline.
 | Never yields | 41.5% | 60.0% | −0.68 | 5.32 |
 | Rule-based, blocked view | 36.5% | 33.5% | −2.61 | 2.72 |
 | Rule-based, full view | 11.5% | 22.0% | 1.39 | 2.89 |
+
+**Main results:** 128 experiments, each evaluated on the same 200 seeds. The full table is in `data/summary.csv` and the figures are in `figures/`. A collision rate from one run has about ±3 percentage points of standard error, so smaller differences between single runs are not meaningful.
+
+**Rule-based driver** (`figures/rule_*.png`):
+
+| Request strategy | Collision rate | Success rate | Return (−20) | Bits per episode (semantic / kinematic) |
+| --- | --- | --- | --- | --- |
+| No requests | 36.5% | 33.5% | −2.61 | 0 / 0 |
+| Learned request policy, c = 3 | 36.3% | 33.5% | −2.58 | 0.2 / 105 |
+| Learned request policy, c = 0 | 28.7% | 28.8% | −1.44 | 17 / 7,676 |
+| Random neighbor each step | 23.0% | 25.5% | −0.51 | 29 / 12,988 |
+| Both neighbors every step | 11.5% | 22.0% | 1.39 | 66 / 29,684 |
+
+- Semantic and kinematic messages give exactly the same driving for this driver, because the semantic flag is the same 4 second test the driver already uses. Semantic does it with 448 times fewer bits.
+- The learned request policy asks less as requests get more expensive (8.6 requests per episode at c = 0, 0.1 at c = 3). At c = 0 it asks less often than random requests and does worse, so 300 training episodes was not enough for it to learn that free requests are always worth it.
+
+**MPC planner** (`figures/mpc_*.png`): each level has its own world model, so we compare each model with and without messages.
+
+| Level | No requests: collision / success / return | Both neighbors every step: collision / success / return |
+| --- | --- | --- |
+| Semantic | 37.0% / 42.0% / −2.15 | 37.5% / 48.0% / −1.61 |
+| Kinematic | 33.0% / 35.5% / −1.69 | 27.5% / 35.0% / −0.94 |
+| Lidar | 13.0% / 13.0% / 0.25 | 4.5% / 5.0% / −0.03 |
+| Grid | 19.0% / 27.0% / −0.57 | 35.5% / 47.5% / −1.55 |
+
+- Semantic messages raise success at the same crash rate, and kinematic messages lower crashes at the same success rate, so both raise return. Lidar messages lower crashes but the car mostly waits until time runs out, and grid messages make it cross more often and crash more. Both lower return.
+- The world models alone (no requests) range from 13% to 37% collisions, a bigger spread than any message effect.
+- With the default crash penalty (−5), semantic, kinematic, and grid messages all look like improvements because crossing more often outweighs the extra crashes (`return_default` in `data/summary.csv`). This is the reason we use −20 (Knox et al., 2023).
 
 ## References
 - W. B. Knox, A. Allievi, H. Banzhaf, F. Schmitt, and P. Stone, "Reward (Mis)design for Autonomous Driving," *Artificial Intelligence*, vol. 316, 2023.
