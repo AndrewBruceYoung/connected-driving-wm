@@ -5,7 +5,8 @@ the intersection, whether to ask neighbor A, neighbor B, or no one.
 
     state:   the ego's own (blocked) observation, 15 x 7 flattened
     actions: 0 = no request, 1 = ask A, 2 = ask B
-    reward:  the driving reward the MPC planner earns, minus the cost c for each request
+    reward:  the driving reward the driver earns, minus the cost c for each request
+             (the driver is the MPC planner, or the rule-based driver for rule_* levels)
 
 Requests only happen while the ego is approaching, so a DQN "step" goes from one
 decision to the next. Rewards earned after the last decision (once the ego is in
@@ -23,7 +24,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from agent.connected_agent import NO_REQUEST, can_request, num_answers, plan_with_request
+from agent.connected_agent import NO_REQUEST, can_request, drive, num_answers
 from agent.world_model import OBS_SIZE, mlp
 from settings import (DQN_BATCH_SIZE, DQN_BUFFER_SIZE, DQN_EPSILON_DECAY_FRACTION, DQN_EPSILON_END,
                       DQN_GAMMA, DQN_HIDDEN_SIZE, DQN_LEARNING_RATE, DQN_TARGET_UPDATE,
@@ -80,7 +81,7 @@ def train_request_dqn(env, planner, level, cost, seed, num_episodes):
                     request = q_net.best_action(obs)
                 pending = [state, request, -cost * num_answers(request)]
 
-            action, _ = plan_with_request(planner, level, obs, info["full_obs"], request)
+            action = drive(planner, level, obs, info["full_obs"], request)
             obs, reward, terminated, truncated, info = env.step(action)
             if pending is not None:
                 pending[2] += reward

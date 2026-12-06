@@ -14,11 +14,13 @@ GAP_TIME = 4.0      # yield if any car will reach the center within this many se
 SLOWER, IDLE, FASTER = 0, 1, 2
 
 
-def rule_based_driver(obs):
+def rule_based_driver(obs, warned=False):
     """Simple "stop line" driver:
     - far from the intersection: cruise (IDLE)
     - close to it: slow down if a car is in the box or will get there soon, otherwise go
     - already in the box: keep going (stopping in the middle is worse)
+    warned: a neighbor said a car will reach the intersection soon (semantic message);
+            treated like seeing that car yourself
     """
     ego_y = obs[0][2] * SCALE_POS
 
@@ -26,6 +28,8 @@ def rule_based_driver(obs):
         return FASTER  # already in the intersection
     if ego_y - BOX > WATCH_DISTANCE:
         return IDLE    # still far away
+    if warned:
+        return SLOWER
 
     for i in range(1, len(obs)):
         if obs[i][0] == 0:
