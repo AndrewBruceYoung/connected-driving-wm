@@ -64,6 +64,12 @@ def make_jobs(levels=None):
         for cost in REQUEST_COSTS:
             for seed in DQN_SEEDS:
                 jobs.append((level, "dqn", cost, seed))
+
+    # Each level's own world model with no requests at all. This separates the effect
+    # of the messages from the effect of using a different world model. (Added last so
+    # the earlier experiments keep their place in the list.)
+    for level in (REQUEST_LEVELS if levels is None else [lv for lv in levels if lv in REQUEST_LEVELS]):
+        jobs.append((level, "none", 0.0, 0))
     return jobs
 
 

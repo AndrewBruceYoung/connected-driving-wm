@@ -90,20 +90,31 @@ def reference_lines(ax, summary, column):
     (full communication = kinematic from both neighbors every step)."""
     none = summary[summary.level.map(base_level) == "none"]
     full = summary[(summary.level.map(base_level) == "kinematic") & (summary.strategy == "full")]
+    lines = []
     if len(none):
-        ax.axhline(none[column].iloc[0], color=INK_2, linestyle="--", linewidth=1.2)
-        ax.annotate("no communication", xy=(1.0, none[column].iloc[0]), xycoords=("axes fraction", "data"),
-                    xytext=(-2, 3), textcoords="offset points", ha="right", fontsize=7, color=INK_2)
+        lines.append(("no communication", none[column].iloc[0], "--"))
     if len(full):
-        ax.axhline(full[column].iloc[0], color=INK_2, linestyle=":", linewidth=1.2)
-        ax.annotate("full communication", xy=(1.0, full[column].iloc[0]), xycoords=("axes fraction", "data"),
-                    xytext=(-2, 3), textcoords="offset points", ha="right", fontsize=7, color=INK_2)
+        lines.append(("full communication", full[column].iloc[0], ":"))
+
+    # If the two lines are close together, put the lower line's label underneath it
+    # so the two labels don't overlap.
+    y_low, y_high = ax.get_ylim()
+    close = len(lines) == 2 and abs(lines[0][1] - lines[1][1]) < 0.06 * (y_high - y_low)
+    lowest = min(value for _, value, _ in lines) if lines else None
+
+    for label, value, linestyle in lines:
+        ax.axhline(value, color=INK_2, linestyle=linestyle, linewidth=1.2)
+        below = close and value == lowest
+        ax.annotate(label, xy=(1.0, value), xycoords=("axes fraction", "data"),
+                    xytext=(-2, -3 if below else 3), textcoords="offset points",
+                    ha="right", va="top" if below else "bottom", fontsize=7, color=INK_2)
 
 
 def plot_tradeoff(summary, column, ylabel, title, out_path):
     """Each point is one method: x = bits sent per episode, y = the chosen driving metric.
     Filled markers = learned request policy (DQN, one point per cost c, error bars across seeds),
-    hollow = planning-value baseline, x = random requests, + = ask both neighbors every step.
+    hollow = planning-value baseline, x = random requests, + = ask both neighbors every step,
+    star = the same world model with no requests (drawn at the left edge, since it sends 0 bits).
     Lines connect each level's DQN points."""
     fig, ax = plt.subplots(figsize=(6.2, 4.2))
     for level, style in LEVEL_STYLE.items():
@@ -125,6 +136,9 @@ def plot_tradeoff(summary, column, ylabel, title, out_path):
         ax.scatter(rnd["bits"] + 1, rnd[column], color=style["color"], marker="x", s=36, linewidths=1.5)
         both = rows[rows.strategy == "full"]
         ax.scatter(both["bits"] + 1, both[column], color=style["color"], marker="+", s=60, linewidths=1.8)
+        silent = rows[rows.strategy == "none"] if level != "none" else rows.iloc[0:0]
+        ax.scatter(silent["bits"] + 1, silent[column], color=style["color"], marker="*", s=90,
+                   edgecolors="white", linewidths=0.5)
 
     reference_lines(ax, summary, column)
     ax.set_xscale("log")
@@ -140,6 +154,10 @@ def plot_tradeoff(summary, column, ylabel, title, out_path):
     handles += [plt.Line2D([], [], color=INK_2, marker="x", linestyle="none", label="random request"),
                plt.Line2D([], [], color=INK_2, marker="+", markersize=8, linestyle="none",
                           label="both neighbors every step")]
+    has_silent = ((summary.strategy == "none") & (summary.level.map(base_level) != "none")).any()
+    if has_silent:
+        handles.append(plt.Line2D([], [], color=INK_2, marker="*", markersize=9, linestyle="none",
+                                  label="same model, no requests"))
     handles += [plt.Line2D([], [], color=s["color"], marker=s["marker"], linestyle="-", label=s["label"])
                 for lvl, s in LEVEL_STYLE.items() if lvl in set(summary.level.map(base_level))]
     ax.legend(handles=handles, fontsize=7, frameon=False, loc="upper center",
