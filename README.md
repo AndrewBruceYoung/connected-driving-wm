@@ -30,6 +30,10 @@ uv sync
 | `figures/` | Figures made by `scripts/summarize_results.py` |
 | `scripts/` | Scripts for running experiments |
 | `settings.py` | Experiment settings shared by every script |
+| `experiments/adaptive_comms/` | Adaptive-communication experiments: a joint DQN that drives and chooses the message type, and world models that accept any message type (results in `data/adaptive_*.csv` and `data/clean_*.csv`) |
+| `evaluations/` | World-model and communication evaluations |
+| `presentations/` | Presentation slides and their figures |
+| `tests/` | Unit tests (`uv run --with pytest python -m pytest tests`) |
 
 ## Environment
 - **Base environment:** HighwayEnv `intersection-v2`. We use v2 instead of v0 because v2 fixes a bug in how the other vehicles detect each other.
@@ -89,7 +93,7 @@ prediction/full-sensor comparison. Their shared helpers are in `scripts/wm_core.
 | Rule-based, blocked view | 36.5% | 33.5% | −2.61 | 2.72 |
 | Rule-based, full view | 11.5% | 22.0% | 1.39 | 2.89 |
 
-**Main results:** 128 experiments, each evaluated on the same 200 seeds. The full table is in `data/summary.csv` and the figures are in `figures/`. A collision rate from one run has about ±3 percentage points of standard error, so smaller differences between single runs are not meaningful.
+**Main results:** 158 experiments, each evaluated on the same 200 seeds. The full table is in `data/summary.csv` and the figures are in `figures/`. A collision rate from one run has about ±3 percentage points of standard error, so smaller differences between single runs are not meaningful.
 
 **Rule-based driver** (`figures/rule_*.png`):
 

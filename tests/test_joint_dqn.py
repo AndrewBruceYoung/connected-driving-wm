@@ -20,12 +20,12 @@ def test_joint_action_codec_round_trips_every_action():
 
 
 @pytest.mark.parametrize(
-    ("action", "request"),
+    ("action", "request_choice"),
     [(-1, 0), (3, 0), (0, -1), (0, NUM_COMMUNICATION_CHOICES)],
 )
-def test_joint_action_codec_rejects_out_of_range_inputs(action, request):
+def test_joint_action_codec_rejects_out_of_range_inputs(action, request_choice):
     with pytest.raises(ValueError):
-        encode_joint_action(action, request)
+        encode_joint_action(action, request_choice)
 
 
 @pytest.mark.parametrize("joint_action", [-1, NUM_JOINT_ACTIONS])
