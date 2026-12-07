@@ -32,7 +32,7 @@ uv sync
 | `settings.py` | Experiment settings shared by every script |
 | `experiments/adaptive_comms/` | Adaptive-communication experiments: a joint DQN that drives and chooses the message type, and world models that accept any message type (results in `data/adaptive_*.csv` and `data/clean_*.csv`) |
 | `evaluations/` | World-model and communication evaluations |
-| `presentations/` | Final presentation (`connected_driving_presentation_final.pptx`), Venkat's draft deck, and the slide figures |
+| `presentations/` | Final presentation (`connected_driving_presentation_final.pptx` and a PDF copy) and the slide figures |
 | `CS 272 Project Proposal.pptx` | Our project proposal slides |
 | `tests/` | Unit tests (`uv run --with pytest python -m pytest tests`) |
 
