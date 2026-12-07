@@ -32,14 +32,15 @@ uv sync
 | `settings.py` | Experiment settings shared by every script |
 | `experiments/adaptive_comms/` | Adaptive-communication experiments: a joint DQN that drives and chooses the message type, and world models that accept any message type (results in `data/adaptive_*.csv` and `data/clean_*.csv`) |
 | `evaluations/` | World-model and communication evaluations |
-| `presentations/` | Presentation slides and their figures |
+| `presentations/` | Final presentation (`connected_driving_presentation_final.pptx`), Venkat's draft deck, and the slide figures |
+| `CS 272 Project Proposal.pptx` | Our project proposal slides |
 | `tests/` | Unit tests (`uv run --with pytest python -m pytest tests`) |
 
 ## Environment
 - **Base environment:** HighwayEnv `intersection-v2`. We use v2 instead of v0 because v2 fixes a bug in how the other vehicles detect each other.
 - **Blocked view:** buildings sit on the southwest and southeast corners. While the ego is still approaching the intersection, cars on the west and east roads (more than 11 m from the center) are hidden from its observation. Once it enters the intersection it can see everything.
 - **Episode length:** 20 s instead of the default 13 s, so a driver that waits at the intersection can still get through.
-- **Reward:** HighwayEnv's intersection reward (speed reward of up to 1 per step, +1 for arriving) with a crash penalty of **−20 instead of −5**. With −5, a crash scores about the same as never moving. We set the penalty equal to the maximum possible episode return (20 steps × 1), so no episode that ends in a crash can score higher than staying still. This follows the "prefer idle over a crash" sanity check from Knox et al. (2023). Returns under the default −5 are also reported.
+- **Reward:** HighwayEnv's intersection reward (speed reward of up to 1 per step, +1 for arriving) with a crash penalty of **−20 instead of −5**. With −5, a crash scores about the same as never moving. We set the penalty equal to the maximum possible episode return (20 steps × 1), so no episode that ends in a crash can score higher than staying still. This follows a sanity check from Knox et al. (2023): idling should score above crashing. Returns under the default −5 are also reported.
 - **Neighbors:** neighbor A sits on the north side of the west road at (−15, −15) and neighbor B on the north side of the east road at (15, −15), across from the buildings, so each has a clear view of the road it watches. While the ego is approaching, it can ask one of them or no one at each step, and each request costs c.
 
 | Communication level | What a neighbor sends | Bits per answer |
@@ -121,6 +122,23 @@ prediction/full-sensor comparison. Their shared helpers are in `scripts/wm_core.
 - The world models alone (no requests) range from 13% to 37% collisions, a bigger spread than any message effect.
 - With the default crash penalty (−5), semantic, kinematic, and grid messages all look like improvements because crossing more often outweighs the extra crashes (`return_default` in `data/summary.csv`). This is the reason we use −20 (Knox et al., 2023).
 
+**Adaptive message choice** (`experiments/adaptive_comms/`, results in `data/adaptive_*.csv` and `data/clean_*.csv`): here the agent also chooses the message type. One training seed each, same 200 test seeds; the cost is 0.1 per request for the joint DQN and 0.1 per 32 bits for the MPC rows.
+
+| Method | Collision rate | Success rate | Return (−20) | Requests per episode | Bits per episode |
+| --- | --- | --- | --- | --- | --- |
+| Joint DQN (drives and picks none, or A/B × 4 types) | 24.0% | 31.0% | −0.96 | 10.5 | 6,733 |
+| Adaptive MPC, message at the first imagined step | 39.5% | 51.5% | −1.92 | 5.6 | 20 |
+| Adaptive MPC, message at every imagined step | 3.5% | 0.0% | −0.02 | 17.2 | 160 |
+| Clean model + MPC (crash labeled only on the crash step) | 45.0% | 54.5% | −2.24 | 3.4 | 7 |
+
+- Given the choice, the agents mostly pick semantic: the joint DQN in 73% of its requests (kinematic 18%, grid 5%, lidar 4%), the adaptive MPC variants in over 99%, and the clean model in all 676.
+- Scripts in this folder run as modules from the repo folder, for example `uv run python -m experiments.adaptive_comms.train_joint_dqn` and then `uv run python -m experiments.adaptive_comms.evaluate_joint_dqn`.
+
 ## References
+The full related work is in our report. The methods we build on:
+- V. Mnih et al., "Human-Level Control through Deep Reinforcement Learning," *Nature*, vol. 518, 2015.
+- H. van Hasselt, A. Guez, and D. Silver, "Deep Reinforcement Learning with Double Q-Learning," in *Proc. AAAI*, 2016.
+- A. Nagabandi, G. Kahn, R. S. Fearing, and S. Levine, "Neural Network Dynamics for Model-Based Deep Reinforcement Learning with Model-Free Fine-Tuning," in *Proc. ICRA*, 2018.
+- D. Ha and J. Schmidhuber, "World Models," arXiv:1803.10122, 2018.
 - W. B. Knox, A. Allievi, H. Banzhaf, F. Schmitt, and P. Stone, "Reward (Mis)design for Autonomous Driving," *Artificial Intelligence*, vol. 316, 2023.
 - E. Leurent, "An Environment for Autonomous Driving Decision-Making," GitHub, 2018. https://github.com/Farama-Foundation/HighwayEnv

@@ -27,7 +27,7 @@ DURATION = 20  # seconds, with 1 decision per second -> at most 20 steps
 # The most an episode can earn is 20 (20 steps x max reward of 1 per step).
 # Setting the crash penalty to -20 means no episode that ends in a crash can score
 # higher than an episode where the ego never moves (which scores 0).
-# This is the "prefer idle over a crash" sanity check from Knox et al. (2023),
+# This is the sanity check from Knox et al. (2023) that idling should score above crashing,
 # "Reward (Mis)design for Autonomous Driving". The HighwayEnv default (-5) fails it.
 COLLISION_PENALTY = -20
 DEFAULT_COLLISION_PENALTY = -5  # HighwayEnv's original value, reported for comparison
