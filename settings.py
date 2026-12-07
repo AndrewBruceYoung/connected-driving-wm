@@ -61,6 +61,7 @@ RULE_LEVELS = ["rule_semantic", "rule_kinematic"]  # same requests, but the rule
 REQUEST_COSTS = [0.0, 0.1, 0.3, 1.0, 3.0]  # cost c per request (per-step driving reward is at most 1)
 DQN_SEEDS = [0, 1, 2]                       # each (level, cost) is trained 3 times
 DQN_TRAIN_EPISODES = 300
+RULE_DQN_LONG_EPISODES = 2_000             # longer training, rule-based driver only (it is fast)
 DQN_TRAIN_SEED_START = 50_000               # training traffic, separate from all other seeds
 DQN_HIDDEN_SIZE = 64
 DQN_LEARNING_RATE = 1e-3

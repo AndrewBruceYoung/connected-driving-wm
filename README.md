@@ -102,7 +102,7 @@ prediction/full-sensor comparison. Their shared helpers are in `scripts/wm_core.
 | Both neighbors every step | 11.5% | 22.0% | 1.39 | 66 / 29,684 |
 
 - Semantic and kinematic messages give exactly the same driving for this driver, because the semantic flag is the same 4 second test the driver already uses. Semantic does it with 448 times fewer bits.
-- The learned request policy asks less as requests get more expensive (8.6 requests per episode at c = 0, 0.1 at c = 3). At c = 0 it asks less often than random requests and does worse, so 300 training episodes was not enough for it to learn that free requests are always worth it.
+- The learned request policy asks less as requests get more expensive (8.6 requests per episode at c = 0, 0.1 at c = 3). At c = 0 it asks less often than random requests and does worse. Training it for 2,000 episodes instead of 300 (dqn_long in data/summary.csv) made it ask much less (1.7 requests per episode at c = 0.3 instead of 5.8) and brought it level with never asking at c = 0.3, but it still does not beat never asking once requests cost 0.3 or more.
 
 **MPC planner** (`figures/mpc_*.png`): each level has its own world model, so we compare each model with and without messages.
 

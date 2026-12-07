@@ -132,6 +132,11 @@ def plot_tradeoff(summary, column, ylabel, title, out_path):
             last = dqn.iloc[0]  # lowest cost = most communication: label there
             ax.annotate(style["label"], xy=(last["bits"] + 1, last[column]), xytext=(4, 4),
                         textcoords="offset points", fontsize=7, color=INK)
+        long = rows[rows.strategy == "dqn_long"].sort_values("cost")
+        if len(long):
+            ax.errorbar(long["bits"] + 1, long[column], yerr=long[f"{column}_std"], color=style["color"],
+                        marker=style["marker"], markersize=6, linewidth=1.5, linestyle="--", elinewidth=1,
+                        capsize=2, markerfacecolor="white", markeredgewidth=1.5)
         pv = rows[rows.strategy == "planning_value"]
         ax.scatter(pv["bits"] + 1, pv[column], facecolors="none", edgecolors=style["color"],
                    marker=style["marker"], s=36, linewidths=1.5)
@@ -151,6 +156,9 @@ def plot_tradeoff(summary, column, ylabel, title, out_path):
     style_axes(ax)
     # legend for the marker meanings (colors are labeled directly on the lines)
     handles = [plt.Line2D([], [], color=INK_2, marker="o", linestyle="-", label="DQN request policy")]
+    if (summary.strategy == "dqn_long").any():
+        handles.append(plt.Line2D([], [], color=INK_2, marker="o", markerfacecolor="white", linestyle="--",
+                                  label="DQN, 2,000 training episodes"))
     if (summary.strategy == "planning_value").any():
         handles.append(plt.Line2D([], [], color=INK_2, marker="o", markerfacecolor="none", linestyle="none",
                                   label="planning value"))
@@ -178,23 +186,28 @@ def plot_dqn_vs_cost(summary, title, out_path):
     for ax, (column, ylabel) in zip(axes, panels):
         for k, level in enumerate(levels):
             style = LEVEL_STYLE[level]
-            dqn = summary[(summary.level.map(base_level) == level) & (summary.strategy == "dqn")].sort_values("cost")
-            if dqn.empty:
-                continue
-            # shift each level a little sideways so the error bars don't sit on top of each other
-            x = np.arange(len(dqn)) + (k - (len(levels) - 1) / 2) * 0.08
-            ax.errorbar(x, dqn[column], yerr=dqn[f"{column}_std"], color=style["color"],
-                        marker=style["marker"], markersize=6, linewidth=2, elinewidth=1, capsize=2,
-                        markeredgecolor="white", markeredgewidth=1, label=style["label"])
-            ax.set_xticks(np.arange(len(dqn)), [f"{c:g}" for c in dqn["cost"]])
+            for strategy, linestyle, suffix in [("dqn", "-", ""), ("dqn_long", "--", ", 2,000 training episodes")]:
+                dqn = summary[(summary.level.map(base_level) == level)
+                              & (summary.strategy == strategy)].sort_values("cost")
+                if dqn.empty:
+                    continue
+                # shift each line a little sideways so the error bars don't sit on top of each other
+                shift = k + (len(levels) if strategy == "dqn_long" else 0)
+                x = np.arange(len(dqn)) + (shift - (2 * len(levels) - 1) / 2) * 0.05
+                ax.errorbar(x, dqn[column], yerr=dqn[f"{column}_std"], color=style["color"],
+                            marker=style["marker"], markersize=6, linewidth=2, elinewidth=1, capsize=2,
+                            linestyle=linestyle, markeredgecolor="white", markeredgewidth=1,
+                            label=style["label"] + suffix)
+                ax.set_xticks(np.arange(len(dqn)), [f"{c:g}" for c in dqn["cost"]])
         if column == "return":
             reference_lines(ax, summary, column)
         ax.set_xlabel("request cost c")
         ax.set_ylabel(ylabel)
         style_axes(ax)
     axes[0].set_title(title, fontsize=10, color=INK, loc="left")
-    fig.legend(*axes[0].get_legend_handles_labels(), fontsize=7, frameon=False,
-               loc="lower center", ncol=len(levels))
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, fontsize=7, frameon=False, loc="lower center",
+               ncol=len(levels) if len(handles) <= len(levels) else 2)
     fig.subplots_adjust(bottom=0.25)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.savefig(out_path, dpi=200)

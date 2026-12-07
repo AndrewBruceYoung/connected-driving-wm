@@ -12,6 +12,7 @@ Experiments:
     <level> / random            ask a random neighbor every step
     <level> / planning_value    ask only if the answer improves the plan by more than c (peeks at the answer)
     <level> / dqn               trained request policy, for each cost c and training seed
+    rule_* / dqn_long           same request policy trained for longer (rule-based driver only)
     rule_* levels               the same, but the rule-based driver drives instead of the MPC planner
                                 (no planning-value baseline there, since it needs a world model)
 
@@ -39,7 +40,7 @@ from agent.connected_agent import load_planner, run_episode
 from agent.request_dqn import train_request_dqn
 from environment.blocked_view import make_env
 from settings import (DQN_SEEDS, DQN_TRAIN_EPISODES, EVAL_SEED_START, NUM_EVAL_EPISODES,
-                      REQUEST_COSTS, REQUEST_LEVELS, RULE_LEVELS)
+                      REQUEST_COSTS, REQUEST_LEVELS, RULE_DQN_LONG_EPISODES, RULE_LEVELS)
 
 
 def make_jobs(levels=None):
@@ -70,6 +71,13 @@ def make_jobs(levels=None):
     # the earlier experiments keep their place in the list.)
     for level in (REQUEST_LEVELS if levels is None else [lv for lv in levels if lv in REQUEST_LEVELS]):
         jobs.append((level, "none", 0.0, 0))
+
+    # The rule-based driver's request policy again, trained for longer (300 episodes was
+    # not enough for it to converge). Also added last.
+    for level in rule_levels:
+        for cost in REQUEST_COSTS:
+            for seed in DQN_SEEDS:
+                jobs.append((level, "dqn_long", cost, seed))
     return jobs
 
 
@@ -97,18 +105,25 @@ def run_job(args):
     planner = load_planner(level)
 
     q_net = None
-    if strategy == "dqn":
-        q_net, train_returns = train_request_dqn(env, planner, level, cost, seed, num_train)
+    if strategy in ("dqn", "dqn_long"):
+        episodes = num_train
+        if strategy == "dqn_long" and "quick" not in out_dir:
+            episodes = RULE_DQN_LONG_EPISODES
+        q_net, train_returns = train_request_dqn(env, planner, level, cost, seed, episodes)
         model_dir = f"{out_dir}/models" if "quick" in out_dir else "models/request_dqn"
         os.makedirs(model_dir, exist_ok=True)
-        torch.save(q_net.state_dict(), f"{model_dir}/request_dqn_{level}_c{cost}_s{seed}.pt")
+        model_name = "request_dqn_long" if strategy == "dqn_long" else "request_dqn"
+        torch.save(q_net.state_dict(), f"{model_dir}/{model_name}_{level}_c{cost}_s{seed}.pt")
         pd.DataFrame({"episode": range(len(train_returns)), "return": train_returns}).to_csv(
             f"{out_dir}/training_curves/{job_name(job)}.csv", index=False)
 
     rng = np.random.default_rng(seed)
     rows = []
     for i in range(num_eval):
-        row = run_episode(env, planner, level, strategy, EVAL_SEED_START + i, cost=cost, rng=rng, q_network=q_net)
+        # a dqn_long policy is used exactly like a dqn policy, only its training was longer
+        drive_strategy = "dqn" if strategy == "dqn_long" else strategy
+        row = run_episode(env, planner, level, drive_strategy, EVAL_SEED_START + i, cost=cost, rng=rng,
+                          q_network=q_net)
         row.update({"level": level, "strategy": strategy, "cost": cost, "train_seed": seed})
         rows.append(row)
     pd.DataFrame(rows).to_csv(result_file, index=False)
